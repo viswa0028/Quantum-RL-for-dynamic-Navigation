@@ -1,7 +1,0 @@
-gymnasium[classic-control]
-pennylane
-pennylane-lightning
-torch
-matplotlib
-numpy
-pygame

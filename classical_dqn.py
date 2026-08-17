@@ -1,20 +1,3 @@
-"""
-classical_dqn.py
-================
-Complete classical DQN for CartPole-v1.
-Structured so the QNetwork class can be swapped for a PQC later
-without touching anything else in this file.
-
-Structure:
-  QNetwork          — the neural net (this is the ONLY thing that changes
-                      when we go quantum)
-  ReplayBuffer      — experience replay storage
-  DQNAgent          — epsilon-greedy policy + training logic
-  train()           — full training loop with logging
-  evaluate()        — clean evaluation across multiple seeds
-  plot_results()    — saves reward curve to disk
-"""
-
 import gymnasium as gym
 import torch
 import torch.nn as nn
@@ -27,72 +10,43 @@ from dataclasses import dataclass
 from typing import List, Tuple
 import os
 
-
-# ─────────────────────────────────────────────
-# 0.  Reproducibility helper
-# ─────────────────────────────────────────────
-
 def set_seed(seed: int):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
 
-
-# ─────────────────────────────────────────────
-# 1.  Hyperparameters  (single source of truth)
-# ─────────────────────────────────────────────
-
 @dataclass
 class Config:
-    # Environment
     env_name: str        = "CartPole-v1"
-    state_dim: int       = 4          # CartPole observation size
-    action_dim: int      = 2          # CartPole action size (left / right)
+    state_dim: int       = 4         
+    action_dim: int      = 2          
+    hidden_dim: int      = 64         
 
-    # Network  ← keep small so parameter-matching with PQC is realistic
-    hidden_dim: int      = 64         # two hidden layers of this width
-    # total trainable params ≈ 4*64 + 64*64 + 64*2 = 4,480
-    # The PQC will be designed to match this count
 
     # Training
     lr: float            = 1e-3
-    gamma: float         = 0.99       # discount factor
+    gamma: float         = 0.99       
     batch_size: int      = 64
     max_episodes: int    = 500
-    max_steps: int       = 500        # CartPole max is 500
+    max_steps: int       = 500       
 
     # Replay buffer
     buffer_size: int     = 10_000
-    min_buffer: int      = 1_000      # wait before training starts
+    min_buffer: int      = 1_000      
 
-    # Epsilon-greedy exploration
     eps_start: float     = 1.0
     eps_end: float       = 0.01
-    eps_decay: float     = 0.995      # multiplied each episode
+    eps_decay: float     = 0.995      
 
-    # Target network
-    target_update_freq: int = 10      # episodes between target net syncs
+    target_update_freq: int = 10      
 
-    # Logging
     print_every: int     = 20
-    solve_threshold: int = 195        # CartPole-v1 is "solved" at 195 avg
-
-
-# ─────────────────────────────────────────────
-# 2.  Q-Network  (the ONLY part that changes
-#     when we swap in the quantum circuit)
-# ─────────────────────────────────────────────
+    solve_threshold: int = 195        
 
 class QNetwork(nn.Module):
     """
     Simple two-hidden-layer MLP.
-
-    Interface contract (the PQC must match this):
-      forward(state: Tensor[batch, state_dim]) -> Tensor[batch, action_dim]
-
-    That's it. The DQNAgent only calls .forward() and .parameters().
     """
-
     def __init__(self, state_dim: int, action_dim: int, hidden_dim: int):
         super().__init__()
         self.net = nn.Sequential(
@@ -110,9 +64,6 @@ class QNetwork(nn.Module):
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
 
-# ─────────────────────────────────────────────
-# 3.  Replay Buffer
-# ─────────────────────────────────────────────
 
 class ReplayBuffer:
     """
@@ -149,10 +100,6 @@ class ReplayBuffer:
         return len(self.buffer)
 
 
-# ─────────────────────────────────────────────
-# 4.  DQN Agent
-# ─────────────────────────────────────────────
-
 class DQNAgent:
     """
     Epsilon-greedy DQN with experience replay and a target network.
@@ -166,12 +113,8 @@ class DQNAgent:
         self.cfg = config
         self.device = torch.device("cpu")  # CPU is fine for ≤10 qubits
 
-        # Online network (trained every step)
         self.q_net = q_network.to(self.device)
 
-        # Target network — accept a pre-built copy if provided
-        # (required for QuantumQNetwork which has extra __init__ args)
-        # otherwise fall back to classical reconstruction for QNetwork
         if target_network is not None:
             self.target_net = target_network.to(self.device)
         else:
@@ -186,7 +129,6 @@ class DQNAgent:
         self.epsilon = config.eps_start
         self.steps_done = 0
 
-    # ── Action selection ──────────────────────
 
     def select_action(self, state: np.ndarray) -> int:
         """Epsilon-greedy: explore randomly or exploit the Q-network."""
@@ -198,7 +140,6 @@ class DQNAgent:
             q_values = self.q_net(state_t)
             return q_values.argmax(dim=1).item()
 
-    # ── Learning step ─────────────────────────
 
     def learn(self) -> float:
         """
@@ -218,10 +159,8 @@ class DQNAgent:
         next_states = next_states.to(self.device)
         dones       = dones.to(self.device)
 
-        # Current Q-values for taken actions
         current_q = self.q_net(states).gather(1, actions.unsqueeze(1)).squeeze(1)
 
-        # Target Q-values (Bellman equation, no gradient through target net)
         with torch.no_grad():
             max_next_q = self.target_net(next_states).max(1)[0]
             target_q   = rewards + self.cfg.gamma * max_next_q * (1 - dones)
@@ -230,7 +169,7 @@ class DQNAgent:
 
         self.optimizer.zero_grad()
         loss.backward()
-        # Gradient clipping — important for stability; keep for quantum agent too
+
         nn.utils.clip_grad_norm_(self.q_net.parameters(), max_norm=1.0)
         self.optimizer.step()
 
@@ -243,16 +182,8 @@ class DQNAgent:
         self.target_net.load_state_dict(self.q_net.state_dict())
 
 
-# ─────────────────────────────────────────────
-# 5.  Training loop
-# ─────────────────────────────────────────────
 
 def train(config: Config, seed: int = 42, verbose: bool = True) -> dict:
-    """
-    Full training run. Returns a results dict with episode rewards,
-    losses, and epsilon history — used by plot_results() and the
-    benchmark harness later.
-    """
     set_seed(seed)
     env = gym.make(config.env_name)
 
@@ -332,11 +263,7 @@ def train(config: Config, seed: int = 42, verbose: bool = True) -> dict:
         "agent":             agent,
     }
 
-
-# ─────────────────────────────────────────────
-# 6.  Multi-seed evaluation
-# ─────────────────────────────────────────────
-
+    
 def evaluate(config: Config, seeds: List[int] = None, verbose: bool = True) -> dict:
     """
     Run training across multiple seeds and aggregate statistics.
@@ -378,12 +305,6 @@ def evaluate(config: Config, seeds: List[int] = None, verbose: bool = True) -> d
         print(f"{'='*55}\n")
 
     return summary
-
-
-# ─────────────────────────────────────────────
-# 7.  Plotting
-# ─────────────────────────────────────────────
-
 def plot_results(summary: dict, save_path: str = "results/classical_dqn.png"):
     """
     Plots reward curve (mean ± std across seeds).
@@ -427,22 +348,15 @@ def plot_results(summary: dict, save_path: str = "results/classical_dqn.png"):
     plt.close()
 
 
-# ─────────────────────────────────────────────
-# 8.  Entry point
-# ─────────────────────────────────────────────
-
 if __name__ == "__main__":
     cfg = Config()
 
-    # Quick single-seed run to verify everything works
     print("Running single-seed verification...")
     result = train(cfg, seed=42, verbose=True)
 
-    # Full multi-seed benchmark (comment out to save time during dev)
     print("\nRunning multi-seed benchmark (5 seeds)...")
     summary = evaluate(cfg, seeds=[0, 1, 2, 3, 4], verbose=True)
 
-    # Save reward curve
     plot_results(summary, save_path="results/classical_dqn.png")
 
     print("Done. Check results/classical_dqn.png")

@@ -210,13 +210,11 @@ class QuantumQNetwork(nn.Module):
             "state_scale",
             torch.tensor([2.4, 4.0, 0.21, 4.0], dtype=torch.float32),
         )
-
         self.head = nn.Sequential(
             nn.Linear(n_qubits, head_hidden),
             nn.Tanh(),
             nn.Linear(head_hidden, action_dim),
         )
-
     def _normalise(self, x: torch.Tensor) -> torch.Tensor:
         return torch.clamp(x / self.state_scale, -1.0, 1.0) * torch.pi
 
