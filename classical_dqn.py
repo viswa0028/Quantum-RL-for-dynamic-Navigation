@@ -66,12 +66,6 @@ class QNetwork(nn.Module):
 
 
 class ReplayBuffer:
-    """
-    Fixed-size circular buffer storing (s, a, r, s', done) transitions.
-    Shared across all three agents (classical, hybrid, ablated) in the
-    full benchmark — same buffer = same data distribution = fair comparison.
-    """
-
     def __init__(self, capacity: int):
         self.buffer = deque(maxlen=capacity)
 
@@ -101,17 +95,9 @@ class ReplayBuffer:
 
 
 class DQNAgent:
-    """
-    Epsilon-greedy DQN with experience replay and a target network.
-
-    Accepts any Q-network that satisfies the interface contract above —
-    so swapping QNetwork for QuantumQNetwork later requires zero changes
-    here.
-    """
-
     def __init__(self, q_network: nn.Module, config, target_network: nn.Module = None):
         self.cfg = config
-        self.device = torch.device("cpu")  # CPU is fine for ≤10 qubits
+        self.device = torch.device("cpu")
 
         self.q_net = q_network.to(self.device)
 
@@ -142,10 +128,6 @@ class DQNAgent:
 
 
     def learn(self) -> float:
-        """
-        Sample a mini-batch and perform one gradient step.
-        Returns the loss value for logging.
-        """
         if len(self.buffer) < self.cfg.min_buffer:
             return 0.0
 
@@ -265,11 +247,6 @@ def train(config: Config, seed: int = 42, verbose: bool = True) -> dict:
 
     
 def evaluate(config: Config, seeds: List[int] = None, verbose: bool = True) -> dict:
-    """
-    Run training across multiple seeds and aggregate statistics.
-    This is the benchmark harness used for paper-quality results.
-    Seeds are the only thing that changes between runs.
-    """
     if seeds is None:
         seeds = [0, 1, 2, 3, 4]
 

@@ -49,7 +49,7 @@ def test_agent(model, n_episodes=10, render=False, seed=42):
     print(f"\nAverage reward over {n_episodes} episodes: {mean_r:.1f} ± {std_r:.1f}")
     return rewards
 
-print("=== Greedy Evaluation (no rendering) ===")
-test_agent(model, n_episodes=15, render=False)
+# print("=== Greedy Evaluation (no rendering) ===")
+# test_agent(model, n_episodes=15, render=False)
 print("\n=== Live Demo (watch the agent) ===")
-test_agent(model, n_episodes=100, render=True)
+test_agent(model, n_episodes=30, render=True)

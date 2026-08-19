@@ -12,6 +12,7 @@ import random
 from collections import deque
 from dataclasses import dataclass
 from typing import Optional, List, Dict, Any
+import copy
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"[Info] Using device: {DEVICE}")
@@ -206,15 +207,21 @@ class QuantumQNetwork(nn.Module):
         weight_shapes = {"weights": (n_layers, n_qubits, 2)}
         self.pqc = qml.qnn.TorchLayer(circuit, weight_shapes)
 
+       # Scale vector length must match state_dim, not hardcoded to 4
+# For CartPole (4): [2.4, 4.0, 0.21, 4.0]
+# For DynamicNavEnv (6): all dims already normalised to [-1,1], so scale=1.0
+        scale = [2.4, 4.0, 0.21, 4.0] if state_dim == 4 else [1.0] * state_dim
         self.register_buffer(
             "state_scale",
-            torch.tensor([2.4, 4.0, 0.21, 4.0], dtype=torch.float32),
-        )
+            torch.tensor(scale, dtype=torch.float32),
+        )   
+
         self.head = nn.Sequential(
             nn.Linear(n_qubits, head_hidden),
             nn.Tanh(),
             nn.Linear(head_hidden, action_dim),
         )
+
     def _normalise(self, x: torch.Tensor) -> torch.Tensor:
         return torch.clamp(x / self.state_scale, -1.0, 1.0) * torch.pi
 
